@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ライブラジオ 🎙</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d1a;
+      --surface: #1a1a2e;
+      --surface2: #16213e;
+      --accent: #e94560;
+      --accent2: #0f3460;
+      --text: #e0e0f0;
+      --muted: #8888aa;
+      --green: #4ade80;
+      --radius: 16px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 480px;
+    }
+
+    /* ===== HEADER ===== */
+    .header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+    .header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent), #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: -0.5px;
+    }
+    .header p {
+      color: var(--muted);
+      margin-top: 8px;
+      font-size: 0.9rem;
+    }
+
+    /* ===== CARD ===== */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 32px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    /* ===== HOME SCREEN ===== */
+    #screen-home .choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 8px;
+    }
+
+    .choice-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 28px 16px;
+      background: var(--surface2);
+      border: 2px solid rgba(255,255,255,0.08);
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: all 0.2s;
+      color: var(--text);
+    }
+    .choice-btn:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 30px rgba(233,69,96,0.2);
+    }
+    .choice-btn .icon { font-size: 2.4rem; }
+    .choice-btn .label {
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .choice-btn .sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* ===== BROADCASTER SCREEN ===== */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      margin-bottom: 24px;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    .status-bar.offline { background: rgba(255,255,255,0.05); color: var(--muted); }
+    .status-bar.live { background: rgba(233,69,96,0.15); color: var(--accent); }
+    .status-bar.waiting { background: rgba(168,85,247,0.12); color: #a855f7; }
+
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot.red { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+    .dot.purple { background: #a855f7; }
+    .dot.gray { background: var(--muted); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(1.3); }
+    }
+
+    /* Visualizer */
+    .visualizer-wrap {
+      position: relative;
+      margin: 24px 0;
+    }
+    canvas#visualizer {
+      width: 100%;
+      height: 80px;
+      border-radius: 8px;
+      background: var(--surface2);
+      display: block;
+    }
+
+    /* Controls */
+    .controls { display: flex; flex-direction: column; gap: 12px; }
+
+    .btn {
+      width: 100%;
+      padding: 14px 24px;
+      border-radius: 10px;
+      border: none;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--accent);
+      color: white;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: #c73652;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(233,69,96,0.35);
+    }
+
+    .btn-stop {
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+    }
+    .btn-stop:hover:not(:disabled) {
+      background: rgba(255,255,255,0.13);
+    }
+
+    .btn-back {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .btn-back:hover { color: var(--text); border-color: rgba(255,255,255,0.25); }
+
+    .stats {
+      display: flex;
+      justify-content: space-between;
+      padding: 14px 0;
+      border-top: 1px solid rgba(255,255,255,0.07);
+      margin-top: 12px;
+    }
+    .stat { text-align: center; }
+    .stat .val { font-size: 1.5rem; font-weight: 700; color: var(--text); }
+    .stat .key { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+    /* ===== LISTENER SCREEN ===== */
+    .radio-display {
+      text-align: center;
+      padding: 24px 0;
+    }
+    .radio-icon {
+      font-size: 4rem;
+      display: block;
+      margin-bottom: 12px;
+    }
+    .radio-display h2 {
+      font-size: 1.3rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .radio-display p {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    /* Equalizer animation */
+    .eq {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 4px;
+      height: 40px;
+      margin: 20px auto;
+    }
+    .eq-bar {
+      width: 6px;
+      background: var(--accent);
+      border-radius: 3px;
+      animation: eq-bounce 0.8s ease-in-out infinite;
+      min-height: 4px;
+    }
+    .eq-bar:nth-child(1) { animation-delay: 0s;    --h: 60%; }
+    .eq-bar:nth-child(2) { animation-delay: 0.15s; --h: 90%; }
+    .eq-bar:nth-child(3) { animation-delay: 0.3s;  --h: 75%; }
+    .eq-bar:nth-child(4) { animation-delay: 0.45s; --h: 100%; }
+    .eq-bar:nth-child(5) { animation-delay: 0.6s;  --h: 65%; }
+    .eq-bar:nth-child(6) { animation-delay: 0.1s;  --h: 80%; }
+    .eq-bar:nth-child(7) { animation-delay: 0.25s; --h: 55%; }
+
+    @keyframes eq-bounce {
+      0%, 100% { height: 4px; }
+      50% { height: var(--h); }
+    }
+    .eq.paused .eq-bar { animation-play-state: paused; height: 4px; }
+    .eq.active .eq-bar { animation-play-state: running; }
+
+    .listener-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    /* Volume slider */
+    .volume-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      background: var(--surface2);
+      border-radius: 10px;
+    }
+    .volume-row span { font-size: 1.1rem; }
+    input[type=range] {
+      flex: 1;
+      appearance: none;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255,255,255,0.15);
+      outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      appearance: none;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    .vol-label { font-size: 0.8rem; color: var(--muted); min-width: 34px; text-align: right; }
+
+    /* Error message */
+    .error-msg {
+      background: rgba(233,69,96,0.12);
+      border: 1px solid rgba(233,69,96,0.3);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      color: var(--accent);
+      margin-top: 12px;
+      display: none;
+    }
+
+    /* Responsive */
+    @media (max-width: 360px) {
+      .card { padding: 20px; }
+      .choice-btn { padding: 20px 10px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>🎙 ライブラジオ</h1>
+    <p>リアルタイム音声ブロードキャスト</p>
+  </div>
+
+  <!-- ===== ホーム画面 ===== -->
+  <div id="screen-home" class="card">
+    <div class="choice-grid">
+      <button class="choice-btn" onclick="goTo('broadcaster')">
+        <span class="icon">🎙</span>
+        <span class="label">放送する</span>
+        <span class="sub">マイクから<br>ライブ配信</span>
+      </button>
+      <button class="choice-btn" onclick="goTo('listener')">
+        <span class="icon">🎧</span>
+        <span class="label">聴く</span>
+        <span class="sub">放送を<br>リアルタイム受信</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== ブロードキャスター画面 ===== -->
+  <div id="screen-broadcaster" class="card" style="display:none">
+    <div id="bc-status" class="status-bar offline">
+      <span class="dot gray"></span>
+      <span id="bc-status-text">接続中...</span>
+    </div>
+
+    <div class="visualizer-wrap">
+      <canvas id="visualizer" width="800" height="160"></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="btn-start" class="btn btn-primary" onclick="startBroadcast()" disabled>
+        🔴 放送開始
+      </button>
+      <button id="btn-stop" class="btn btn-stop" onclick="stopBroadcast()" disabled>
+        ⏹ 放送停止
+      </button>
+      <button class="btn btn-back" onclick="goTo('home')">← 戻る</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="val" id="stat-listeners">0</div>
+        <div class="key">リスナー数</div>
+      </div>
+      <div class="stat">
+        <div class="val" id="stat-time">0:00</div>
+        <div class="key">放送時間</div>
+      </div>
+      <div class="stat">
+        <div class="val" id="stat-kbps">—</div>
+        <div class="key">kbps</div>
+      </div>
+    </div>
+
+    <div id="bc-error" class="error-msg"></div>
+  </div>
+
+  <!-- ===== リスナー画面 ===== -->
+  <div id="screen-listener" class="card" style="display:none">
+    <div id="ls-status" class="status-bar waiting">
+      <span class="dot purple"></span>
+      <span id="ls-status-text">接続中...</span>
+    </div>
+
+    <div class="radio-display">
+      <span class="radio-icon" id="ls-icon">📻</span>
+      <h2 id="ls-title">ライブラジオ</h2>
+      <p id="ls-subtitle">放送の開始をお待ちください</p>
+    </div>
+
+    <div class="eq paused" id="eq">
+      <div class="eq-bar"></div>
+      <div class="eq-bar"></div>
+      <div class="eq-bar"></div>
+      <div class="eq-bar"></div>
+      <div class="eq-bar"></div>
+      <div class="eq-bar"></div>
+      <div class="eq-bar"></div>
+    </div>
+
+    <div class="listener-controls">
+      <div class="volume-row">
+        <span>🔊</span>
+        <input type="range" id="volume" min="0" max="100" value="80" oninput="setVolume(this.value)">
+        <span class="vol-label" id="vol-label">80%</span>
+      </div>
+      <button class="btn btn-back" onclick="goTo('home')">← 戻る</button>
+    </div>
+
+    <div id="ls-error" class="error-msg"></div>
+  </div>
+</div>
+
+<audio id="audio-player" style="display:none"></audio>
+
+<script>
+// ===== 状態管理 =====
+let ws = null;
+let mediaRecorder = null;
+let stream = null;
+let audioCtx = null;
+let analyser = null;
+let animFrame = null;
+let broadcastStart = null;
+let timerInterval = null;
+let totalBytes = 0;
+let isFirstChunk = true;
+
+const MIME_TYPE = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+  ? 'audio/webm;codecs=opus'
+  : MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')
+    ? 'audio/ogg;codecs=opus'
+    : 'audio/webm';
+
+// リスナー用 MediaSource
+let mediaSource = null;
+let sourceBuffer = null;
+const audioQueue = [];
+let listenerMimeType = null;
+
+// ===== 画面切替 =====
+function show(id) {
+  ['home','broadcaster','listener'].forEach(s => {
+    document.getElementById('screen-' + s).style.display = s === id ? '' : 'none';
+  });
+}
+
+function goTo(screen) {
+  cleanup();
+  if (screen === 'home') {
+    show('home');
+  } else if (screen === 'broadcaster') {
+    show('broadcaster');
+    connectWS('broadcaster');
+  } else if (screen === 'listener') {
+    show('listener');
+    connectWS('listener');
+  }
+}
+
+// ===== WebSocket =====
+function connectWS(role) {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}`);
+  ws.binaryType = 'arraybuffer';
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ type: role }));
+  };
+
+  ws.onmessage = (e) => {
+    if (e.data instanceof ArrayBuffer) {
+      handleAudioChunk(e.data);
+    } else {
+      handleControl(JSON.parse(e.data));
+    }
+  };
+
+  ws.onerror = () => showError(role, 'サーバーに接続できませんでした');
+  ws.onclose = () => {
+    if (role === 'broadcaster') setBcStatus('offline', '切断されました');
+    if (role === 'listener') setLsStatus('waiting', '切断されました');
+  };
+}
+
+// ===== ブロードキャスター制御メッセージ =====
+function handleControl(msg) {
+  const role = document.getElementById('screen-broadcaster').style.display !== 'none'
+    ? 'broadcaster' : 'listener';
+
+  if (msg.type === 'ready') {
+    setBcStatus('waiting', '準備完了 — 放送開始を押してください');
+    document.getElementById('btn-start').disabled = false;
+    document.getElementById('stat-listeners').textContent = msg.listenerCount;
+  }
+  if (msg.type === 'listener_count') {
+    document.getElementById('stat-listeners').textContent = msg.count;
+  }
+  if (msg.type === 'connected') {
+    if (msg.broadcasting) {
+      setLsStatus('live', '放送受信中');
+      startListening();
+    } else {
+      setLsStatus('waiting', '放送の開始をお待ちください');
+    }
+  }
+  if (msg.type === 'broadcast_start') {
+    setLsStatus('live', '放送受信中');
+    resetListener();
+    startListening();
+  }
+  if (msg.type === 'broadcast_end') {
+    setLsStatus('waiting', '放送が終了しました');
+    stopListening();
+  }
+  if (msg.type === 'error') {
+    showError(role, msg.message);
+  }
+}
+
+// ===== 放送開始/停止 =====
+async function startBroadcast() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  } catch {
+    showError('broadcaster', 'マイクへのアクセスが拒否されました');
+    return;
+  }
+
+  // ビジュアライザー設定
+  audioCtx = new AudioContext();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  const source = audioCtx.createMediaStreamSource(stream);
+  source.connect(analyser);
+  drawVisualizer();
+
+  // MediaRecorder 設定
+  isFirstChunk = true;
+  totalBytes = 0;
+  broadcastStart = Date.now();
+
+  mediaRecorder = new MediaRecorder(stream, { mimeType: MIME_TYPE, audioBitsPerSecond: 64000 });
+
+  mediaRecorder.ondataavailable = async (e) => {
+    if (!e.data || e.data.size === 0 || !ws || ws.readyState !== 1) return;
+
+    const buffer = await e.data.arrayBuffer();
+    totalBytes += buffer.byteLength;
+
+    // 1バイトフラグ + 音声データ
+    const flag = isFirstChunk ? 0x01 : 0x00;
+    isFirstChunk = false;
+
+    const msg = new Uint8Array(1 + buffer.byteLength);
+    msg[0] = flag;
+    msg.set(new Uint8Array(buffer), 1);
+    ws.send(msg.buffer);
+
+    // kbps 更新
+    const elapsed = (Date.now() - broadcastStart) / 1000;
+    const kbps = ((totalBytes * 8) / elapsed / 1000).toFixed(1);
+    document.getElementById('stat-kbps').textContent = kbps;
+  };
+
+  mediaRecorder.start(500); // 500ms ごとにチャンク
+
+  setBcStatus('live', '🔴 LIVE 放送中');
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-stop').disabled = false;
+
+  timerInterval = setInterval(updateTimer, 1000);
+}
+
+function stopBroadcast() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (audioCtx) audioCtx.close();
+  cancelAnimationFrame(animFrame);
+  clearInterval(timerInterval);
+
+  mediaRecorder = null;
+  stream = null;
+  audioCtx = null;
+  analyser = null;
+
+  setBcStatus('waiting', '放送停止 — 再開するには放送開始を押してください');
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-stop').disabled = true;
+  document.getElementById('stat-time').textContent = '0:00';
+  document.getElementById('stat-kbps').textContent = '—';
+
+  // 新しい放送のためにリセット
+  isFirstChunk = true;
+  totalBytes = 0;
+  broadcastStart = null;
+
+  // ビジュアライザーをクリア
+  const canvas = document.getElementById('visualizer');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+function updateTimer() {
+  if (!broadcastStart) return;
+  const sec = Math.floor((Date.now() - broadcastStart) / 1000);
+  const m = Math.floor(sec / 60);
+  const s = String(sec % 60).padStart(2, '0');
+  document.getElementById('stat-time').textContent = `${m}:${s}`;
+}
+
+// ===== ビジュアライザー =====
+function drawVisualizer() {
+  const canvas = document.getElementById('visualizer');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  const draw = () => {
+    animFrame = requestAnimationFrame(draw);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(data);
+
+    ctx.clearRect(0, 0, W, H);
+
+    const barW = W / data.length * 2.5;
+    let x = 0;
+
+    for (let i = 0; i < data.length; i++) {
+      const h = (data[i] / 255) * H;
+      const r = 233 - (data[i] / 255) * 60;
+      const g = 69 + (data[i] / 255) * 80;
+      const b = 96 + (data[i] / 255) * 100;
+      ctx.fillStyle = `rgba(${r},${g},${b},0.85)`;
+      ctx.fillRect(x, H - h, barW - 1, h);
+      x += barW;
+    }
+  };
+  draw();
+}
+
+// ===== リスナー音声処理 =====
+function startListening() {
+  document.getElementById('eq').className = 'eq active';
+  document.getElementById('ls-icon').textContent = '🎙';
+  document.getElementById('ls-title').textContent = 'LIVE 受信中';
+  document.getElementById('ls-subtitle').textContent = 'ライブラジオ放送を再生しています';
+
+  // MediaSource の初期化
+  resetListener();
+}
+
+function resetListener() {
+  const audioEl = document.getElementById('audio-player');
+  audioQueue.length = 0;
+  sourceBuffer = null;
+
+  if (mediaSource) {
+    try { mediaSource.endOfStream(); } catch {}
+  }
+
+  mediaSource = new MediaSource();
+  listenerMimeType = MIME_TYPE;
+  audioEl.src = URL.createObjectURL(mediaSource);
+  audioEl.volume = document.getElementById('volume').value / 100;
+
+  mediaSource.addEventListener('sourceopen', () => {
+    try {
+      sourceBuffer = mediaSource.addSourceBuffer(listenerMimeType);
+      sourceBuffer.mode = 'sequence';
+      sourceBuffer.addEventListener('updateend', flushQueue);
+    } catch (err) {
+      console.error('SourceBuffer error:', err);
+      showError('listener', '音声の再生に失敗しました（ブラウザ非対応の可能性）');
+    }
+  });
+}
+
+function handleAudioChunk(data) {
+  if (data.byteLength < 2) return;
+  const view = new Uint8Array(data);
+  // const flag = view[0]; // 0x01=init, 0x00=data (currently unused on listener side)
+  const audioData = data.slice(1);
+
+  audioQueue.push(audioData);
+  flushQueue();
+
+  // 再生開始（ユーザー操作後は autoplay 可）
+  const audioEl = document.getElementById('audio-player');
+  if (audioEl.paused && audioEl.readyState >= 2) {
+    audioEl.play().catch(() => {});
+  }
+}
+
+function flushQueue() {
+  if (!sourceBuffer || sourceBuffer.updating || audioQueue.length === 0) return;
+  const chunk = audioQueue.shift();
+  try {
+    sourceBuffer.appendBuffer(chunk);
+  } catch (err) {
+    if (err.name === 'QuotaExceededError') {
+      // バッファが溢れたら古いデータを削除
+      try {
+        sourceBuffer.remove(0, sourceBuffer.buffered.end(0) - 5);
+      } catch {}
+    }
+  }
+}
+
+function stopListening() {
+  document.getElementById('eq').className = 'eq paused';
+  document.getElementById('ls-icon').textContent = '📻';
+  document.getElementById('ls-title').textContent = 'ライブラジオ';
+  document.getElementById('ls-subtitle').textContent = '放送が終了しました';
+  document.getElementById('audio-player').pause();
+}
+
+// ===== ボリューム =====
+function setVolume(v) {
+  document.getElementById('audio-player').volume = v / 100;
+  document.getElementById('vol-label').textContent = v + '%';
+}
+
+// ===== ステータス表示 =====
+function setBcStatus(state, text) {
+  const el = document.getElementById('bc-status');
+  const dot = el.querySelector('.dot');
+  el.className = 'status-bar ' + state;
+  dot.className = 'dot ' + (state === 'live' ? 'red' : state === 'waiting' ? 'purple' : 'gray');
+  document.getElementById('bc-status-text').textContent = text;
+}
+
+function setLsStatus(state, text) {
+  const el = document.getElementById('ls-status');
+  const dot = el.querySelector('.dot');
+  el.className = 'status-bar ' + state;
+  dot.className = 'dot ' + (state === 'live' ? 'red' : state === 'waiting' ? 'purple' : 'gray');
+  document.getElementById('ls-status-text').textContent = text;
+}
+
+function showError(role, msg) {
+  const id = role === 'broadcaster' ? 'bc-error' : 'ls-error';
+  const el = document.getElementById(id);
+  el.textContent = '⚠ ' + msg;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 5000);
+}
+
+// ===== クリーンアップ =====
+function cleanup() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (audioCtx) { audioCtx.close(); }
+  cancelAnimationFrame(animFrame);
+  clearInterval(timerInterval);
+  if (ws) { ws.close(); ws = null; }
+  document.getElementById('audio-player').pause();
+  document.getElementById('audio-player').src = '';
+  if (mediaSource) { try { mediaSource.endOfStream(); } catch {} mediaSource = null; }
+  sourceBuffer = null;
+  audioQueue.length = 0;
+  mediaRecorder = stream = audioCtx = analyser = broadcastStart = null;
+  isFirstChunk = true; totalBytes = 0;
+}
+</script>
+</body>
+</html>
