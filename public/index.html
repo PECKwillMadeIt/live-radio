@@ -99,6 +99,39 @@
       text-align: center;
     }
 
+    /* ===== PASSWORD SCREEN ===== */
+    .password-form { display: flex; flex-direction: column; gap: 16px; }
+    .password-form h2 { font-size: 1.1rem; font-weight: 600; text-align: center; }
+    .password-form p { font-size: 0.85rem; color: var(--muted); text-align: center; }
+    .input-wrap { position: relative; }
+    .input-wrap input {
+      width: 100%;
+      padding: 14px 44px 14px 16px;
+      background: var(--surface2);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .input-wrap input:focus { border-color: var(--accent); }
+    .input-wrap input.shake {
+      animation: shake 0.3s ease;
+      border-color: var(--accent);
+    }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+    .toggle-pw {
+      position: absolute; right: 14px; top: 50%;
+      transform: translateY(-50%);
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); font-size: 1.1rem; padding: 0;
+    }
+
     /* ===== BROADCASTER SCREEN ===== */
     .status-bar {
       display: flex;
@@ -323,6 +356,23 @@
     </div>
   </div>
 
+  <!-- ===== パスワード入力画面 ===== -->
+  <div id="screen-password" class="card" style="display:none">
+    <div class="password-form">
+      <span style="text-align:center;font-size:2rem">🔐</span>
+      <h2>管理者ログイン</h2>
+      <p>放送を開始するにはパスワードを入力してください</p>
+      <div class="input-wrap">
+        <input type="password" id="pw-input" placeholder="パスワード"
+          onkeydown="if(event.key==='Enter')submitPassword()">
+        <button class="toggle-pw" onclick="togglePw()" tabindex="-1">👁</button>
+      </div>
+      <button class="btn btn-primary" onclick="submitPassword()">→ 確認</button>
+      <button class="btn btn-back" onclick="goTo('home')">← 戻る</button>
+      <div id="pw-error" class="error-msg"></div>
+    </div>
+  </div>
+
   <!-- ===== ブロードキャスター画面 ===== -->
   <div id="screen-broadcaster" class="card" style="display:none">
     <div id="bc-status" class="status-bar offline">
@@ -427,7 +477,7 @@ let listenerMimeType = null;
 
 // ===== 画面切替 =====
 function show(id) {
-  ['home','broadcaster','listener'].forEach(s => {
+  ['home','password','broadcaster','listener'].forEach(s => {
     document.getElementById('screen-' + s).style.display = s === id ? '' : 'none';
   });
 }
@@ -437,22 +487,37 @@ function goTo(screen) {
   if (screen === 'home') {
     show('home');
   } else if (screen === 'broadcaster') {
-    show('broadcaster');
-    connectWS('broadcaster');
+    // パスワード入力画面を先に表示
+    show('password');
+    setTimeout(() => document.getElementById('pw-input').focus(), 50);
   } else if (screen === 'listener') {
     show('listener');
     connectWS('listener');
   }
 }
 
+function submitPassword() {
+  const pw = document.getElementById('pw-input').value;
+  if (!pw) return;
+  // パスワードを保持してWS接続（サーバーが検証）
+  connectWS('broadcaster', pw);
+}
+
+function togglePw() {
+  const input = document.getElementById('pw-input');
+  input.type = input.type === 'password' ? 'text' : 'password';
+}
+
 // ===== WebSocket =====
-function connectWS(role) {
+function connectWS(role, password = null) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(`${proto}//${location.host}`);
   ws.binaryType = 'arraybuffer';
 
   ws.onopen = () => {
-    ws.send(JSON.stringify({ type: role }));
+    const msg = { type: role };
+    if (password) msg.password = password;
+    ws.send(JSON.stringify(msg));
   };
 
   ws.onmessage = (e) => {
@@ -475,7 +540,20 @@ function handleControl(msg) {
   const role = document.getElementById('screen-broadcaster').style.display !== 'none'
     ? 'broadcaster' : 'listener';
 
+  if (msg.type === 'auth_error') {
+    ws.close();
+    ws = null;
+    const input = document.getElementById('pw-input');
+    input.classList.add('shake');
+    setTimeout(() => input.classList.remove('shake'), 400);
+    const err = document.getElementById('pw-error');
+    err.textContent = '⚠ ' + msg.message;
+    err.style.display = 'block';
+    return;
+  }
   if (msg.type === 'ready') {
+    // 認証成功 → 放送画面へ
+    show('broadcaster');
     setBcStatus('waiting', '準備完了 — 放送開始を押してください');
     document.getElementById('btn-start').disabled = false;
     document.getElementById('stat-listeners').textContent = msg.listenerCount;

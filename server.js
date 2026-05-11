@@ -8,6 +8,8 @@ const wss = new WebSocketServer({ server });
 
 app.use(express.static('public'));
 
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin1234';
+
 let broadcaster = null;
 let initSegment = null; // WebM ヘッダー（遅れて参加したリスナー向けにキャッシュ）
 const listeners = new Set();
@@ -66,6 +68,10 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'broadcaster') {
+      if (msg.password !== ADMIN_PASSWORD) {
+        ws.send(JSON.stringify({ type: 'auth_error', message: 'パスワードが違います' }));
+        return;
+      }
       if (broadcaster) {
         ws.send(JSON.stringify({ type: 'error', message: '既に放送中のブロードキャスターがいます' }));
         return;
